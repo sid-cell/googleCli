@@ -146,6 +146,38 @@ describe('CloudFreePrivacyNotice', () => {
     },
   );
 
+  it('renders clear privacy notice text, prompt question, and selection options', async () => {
+    const { lastFrame, unmount } = await render(
+      <CloudFreePrivacyNotice config={mockConfig} onExit={onExit} />,
+    );
+
+    const frameOutput = lastFrame();
+    expect(frameOutput).toContain(
+      "If you don't want this data used to improve Google's products",
+    );
+    expect(frameOutput).toContain('No, deny permission to use my data for product improvement');
+
+    expect(frameOutput).toContain(
+      'Allow Google to use this data to develop and improve our products',
+    );
+
+    const selectProps = mockedRadioButtonSelect.mock.calls[0][0];
+    expect(selectProps.items).toEqual([
+      {
+        label: 'Yes, grant permission to use my data for product improvement (Opt-in)',
+        value: true,
+        key: 'true',
+      },
+      {
+        label: 'No, deny permission to use my data for product improvement (Opt-out)',
+        value: false,
+        key: 'false',
+      },
+    ]);
+
+    unmount();
+  });
+
   describe('RadioButtonSelect interaction', () => {
     it.each([
       { selection: true, label: 'Yes' },
