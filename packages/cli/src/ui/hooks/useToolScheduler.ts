@@ -144,15 +144,16 @@ export function useToolScheduler(
         const prevCallIds = new Set(prevCalls.map((tc) => tc.request.callId));
 
         // For non-root schedulers, we only show tool calls that:
-        // 1. Are currently awaiting approval.
-        // 2. Were previously shown (e.g., they are now executing or completed).
-        // This prevents "thinking" tools (reads/searches) from flickering in the UI
-        // unless they specifically required user interaction.
+        // 1. Are currently awaiting approval or executing.
+        // 2. Were previously shown (e.g., they are now completed).
+        // This prevents completed "thinking" tools (reads/searches) from flickering in the UI
+        // unless they specifically required user interaction or are currently executing.
         const filteredToolCalls = isRoot
           ? event.toolCalls
           : event.toolCalls.filter(
               (tc) =>
                 tc.status === CoreToolCallStatus.AwaitingApproval ||
+                tc.status === CoreToolCallStatus.Executing ||
                 prevCallIds.has(tc.request.callId),
             );
 

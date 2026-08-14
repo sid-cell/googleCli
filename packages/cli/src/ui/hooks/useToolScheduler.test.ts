@@ -382,7 +382,7 @@ describe('useToolScheduler', () => {
     expect(toolCalls2.every((t) => t.responseSubmittedToGemini)).toBe(true);
   });
 
-  it('ignores TOOL_CALLS_UPDATE from non-root schedulers when no tools await approval', async () => {
+  it('retains TOOL_CALLS_UPDATE from non-root schedulers when tools are executing', async () => {
     const { result } = await renderHook(() =>
       useToolScheduler(
         vi.fn().mockResolvedValue(undefined),
@@ -393,6 +393,42 @@ describe('useToolScheduler', () => {
 
     const subagentCall = {
       status: CoreToolCallStatus.Executing as const,
+      request: {
+        callId: 'call-sub',
+        name: 'test',
+        args: {},
+        isClientInitiated: false,
+        prompt_id: 'p1',
+      },
+      tool: createMockTool(),
+      invocation: createMockInvocation(),
+      schedulerId: 'subagent-1',
+    };
+
+    act(() => {
+      void mockMessageBus.publish({
+        type: MessageBusType.TOOL_CALLS_UPDATE,
+        toolCalls: [subagentCall],
+        schedulerId: 'subagent-1',
+      } as ToolCallsUpdateMessage);
+    });
+
+    expect(result.current[0]).toHaveLength(1);
+    expect(result.current[0][0].request.callId).toBe('call-sub');
+    expect(result.current[0][0].status).toBe(CoreToolCallStatus.Executing);
+  });
+
+  it('ignores TOOL_CALLS_UPDATE from non-root schedulers when tools are in scheduled status and no tools await approval', async () => {
+    const { result } = await renderHook(() =>
+      useToolScheduler(
+        vi.fn().mockResolvedValue(undefined),
+        mockConfig,
+        () => undefined,
+      ),
+    );
+
+    const subagentCall = {
+      status: CoreToolCallStatus.Scheduled as const,
       request: {
         callId: 'call-sub',
         name: 'test',
@@ -504,7 +540,7 @@ describe('useToolScheduler', () => {
     expect(result.current[0]).toHaveLength(1);
     expect(result.current[0][0].status).toBe(CoreToolCallStatus.Executing);
 
-    // Background tool should not be shown
+    // Background tool should be shown as well since it is in Executing status
     const backgroundTool = {
       status: CoreToolCallStatus.Executing as const,
       request: {
@@ -527,9 +563,10 @@ describe('useToolScheduler', () => {
       } as ToolCallsUpdateMessage);
     });
 
-    // The subagent list should now be empty because the previously approved tool
-    // is gone from the current list, and the new tool doesn't need approval.
-    expect(result.current[0]).toHaveLength(0);
+    // Both the executing background tool should be shown
+    expect(result.current[0]).toHaveLength(1);
+    expect(result.current[0][0].request.callId).toBe('call-background');
+    expect(result.current[0][0].status).toBe(CoreToolCallStatus.Executing);
   });
 
   it('adapts success/error status to executing when a tail call is present', async () => {
