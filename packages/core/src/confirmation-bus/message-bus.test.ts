@@ -451,4 +451,23 @@ describe('MessageBus', () => {
       );
     });
   });
+
+  describe('request', () => {
+    it('should reject immediately if publish fails/rejects', async () => {
+      const publishError = new Error('Publish failed');
+      vi.spyOn(messageBus, 'publish').mockRejectedValue(publishError);
+
+      const request: Omit<ToolConfirmationRequest, 'correlationId'> = {
+        type: MessageBusType.TOOL_CONFIRMATION_REQUEST,
+        toolCall: { name: 'test-tool', args: {} },
+      };
+
+      const requestPromise = messageBus.request<
+        ToolConfirmationRequest,
+        ToolConfirmationResponse
+      >(request, MessageBusType.TOOL_CONFIRMATION_RESPONSE, 2000);
+
+      await expect(requestPromise).rejects.toThrow('Publish failed');
+    });
+  });
 });
