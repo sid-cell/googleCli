@@ -7,6 +7,7 @@
 export interface ModelResolutionContext {
   useGemini3_1?: boolean;
   useGemini3_5Flash?: boolean;
+  useGemini3_6Flash?: boolean;
   useCustomTools?: boolean;
   hasAccessToPreview?: boolean;
   requestedModel?: string;
@@ -59,26 +60,29 @@ export const PREVIEW_GEMINI_3_1_CUSTOM_TOOLS_MODEL =
 // cleaned up.
 export let PREVIEW_GEMINI_FLASH_MODEL = 'gemini-3-flash-preview';
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro';
-// TODO: Set to const and update to 'gemini-3.5-flash' once the experiment for
-// 3_5 flash rollut can be cleaned up.
-// This is set to either the same as the DEFAULT_GEMINI_3_5_FLASH_MODEL const
+// TODO: Set to const and update to 'gemini-3.6-flash' once the experiment for
+// 3_5 flash rollout can be cleaned up.
+// This is set to either the latest Flash model or a backend-compatible model
 // OR the SECONDARY_GEMINI_3_5_FLASH_MODEL depending on which is needed for
 // the user's backend as determined by hasGemini35FlashGAAccess in
 // packages/core/src/config/config.ts
 export let DEFAULT_GEMINI_FLASH_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_GEMINI_3_5_FLASH_MODEL = 'gemini-3.5-flash';
-// This is resolved to 3.5 flash in backends where it is used,
+export const DEFAULT_GEMINI_3_6_FLASH_MODEL = 'gemini-3.6-flash';
+// This is resolved to 3.5 Flash in backends where it is used,
 // however those backends do not expect to see the string gemini-3.5-flash
 // so we need to provide this model as an alternative name in certain instances.
 export const SECONDARY_GEMINI_3_5_FLASH_MODEL = 'gemini-3-flash';
 
 // Used to set default flash models based on access
-// TODO: Cleanup once the experiment for 3_5 flash rollut can be cleaned up.
+// TODO: Cleanup once the experiment for 3_5 Flash rollout can be cleaned up.
 export function setFlashModels(preview: string, defaultFlash: string) {
   PREVIEW_GEMINI_FLASH_MODEL = preview;
   DEFAULT_GEMINI_FLASH_MODEL = defaultFlash;
 }
-export const DEFAULT_GEMINI_FLASH_LITE_MODEL = 'gemini-3.1-flash-lite';
+export const DEFAULT_GEMINI_FLASH_LITE_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_GEMINI_3_5_FLASH_LITE_MODEL =
+  DEFAULT_GEMINI_FLASH_LITE_MODEL;
 /** @deprecated Gemini 3.1 Flash Lite is now GA. Use DEFAULT_GEMINI_FLASH_LITE_MODEL. */
 export const PREVIEW_GEMINI_FLASH_LITE_MODEL = 'none';
 
@@ -94,8 +98,11 @@ export const VALID_GEMINI_MODELS = new Set([
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GEMINI_FLASH_MODEL,
   DEFAULT_GEMINI_3_5_FLASH_MODEL,
+  DEFAULT_GEMINI_3_6_FLASH_MODEL,
   SECONDARY_GEMINI_3_5_FLASH_MODEL,
   DEFAULT_GEMINI_FLASH_LITE_MODEL,
+  // Retain the previous GA Flash-Lite ID for persisted user settings.
+  'gemini-3.1-flash-lite',
 
   GEMMA_4_31B_IT_MODEL,
   GEMMA_4_26B_A4B_IT_MODEL,
@@ -121,6 +128,7 @@ export function getAutoModelDescription(
   hasAccessToPreview: boolean,
   useGemini3_1: boolean = false,
   useGemini3_5Flash: boolean = false,
+  useGemini3_6Flash: boolean = false,
 ) {
   const proModel = hasAccessToPreview
     ? useGemini3_1
@@ -128,9 +136,11 @@ export function getAutoModelDescription(
       : PREVIEW_GEMINI_MODEL
     : DEFAULT_GEMINI_MODEL;
   const flashModel = hasAccessToPreview
-    ? useGemini3_5Flash
-      ? DEFAULT_GEMINI_3_5_FLASH_MODEL
-      : PREVIEW_GEMINI_FLASH_MODEL
+    ? useGemini3_6Flash
+      ? DEFAULT_GEMINI_3_6_FLASH_MODEL
+      : useGemini3_5Flash
+        ? DEFAULT_GEMINI_3_5_FLASH_MODEL
+        : PREVIEW_GEMINI_FLASH_MODEL
     : DEFAULT_GEMINI_FLASH_MODEL;
   return `Let Gemini CLI decide the best model for the task: ${getDisplayString(proModel)}, ${getDisplayString(flashModel)}`;
 }
@@ -141,8 +151,11 @@ export function getAutoModelDescription(
  *
  * @param requestedModel The model alias or concrete model name requested by the user.
  * @param useGemini3_1 Whether to use Gemini 3.1 Pro Preview for auto/pro aliases.
- * @param useGemini3_5Flash Whether to use Gemini 3.5 Flash GA.
+ * @param useCustomToolModel Whether to use the custom tool model.
  * @param hasAccessToPreview Whether the user has access to preview models.
+ * @param config Optional config object for dynamic model configuration.
+ * @param useGemini3_5Flash Whether to use Gemini 3.5 Flash GA.
+ * @param useGemini3_6Flash Whether to use Gemini 3.6 Flash for Flash aliases.
  * @returns The resolved concrete model name.
  */
 export function resolveModel(
@@ -152,6 +165,7 @@ export function resolveModel(
   hasAccessToPreview: boolean = true,
   config?: ModelCapabilityContext,
   useGemini3_5Flash: boolean = false,
+  useGemini3_6Flash: boolean = false,
 ): string {
   // Defensive check against non-string inputs at runtime
   const normalizedModel = Array.isArray(requestedModel)
@@ -166,6 +180,7 @@ export function resolveModel(
       useCustomTools: useCustomToolModel,
       hasAccessToPreview,
       useGemini3_5Flash,
+      useGemini3_6Flash,
     });
 
     if (!hasAccessToPreview && isPreviewModel(resolved, config)) {
@@ -208,9 +223,11 @@ export function resolveModel(
       break;
     }
     case GEMINI_MODEL_ALIAS_FLASH: {
-      resolved = useGemini3_5Flash
-        ? DEFAULT_GEMINI_FLASH_MODEL
-        : PREVIEW_GEMINI_FLASH_MODEL;
+      resolved = useGemini3_6Flash
+        ? DEFAULT_GEMINI_3_6_FLASH_MODEL
+        : useGemini3_5Flash
+          ? DEFAULT_GEMINI_FLASH_MODEL
+          : PREVIEW_GEMINI_FLASH_MODEL;
       break;
     }
     case GEMINI_MODEL_ALIAS_FLASH_LITE: {
@@ -229,6 +246,7 @@ export function resolveModel(
 
   if (
     useGemini3_5Flash &&
+    !useGemini3_6Flash &&
     isFlashModel(resolved) &&
     normalizedModel !== PREVIEW_GEMINI_FLASH_MODEL
   ) {
@@ -264,6 +282,7 @@ function isFlashModel(model: string): boolean {
     model === DEFAULT_GEMINI_FLASH_MODEL ||
     model === PREVIEW_GEMINI_FLASH_MODEL ||
     model === DEFAULT_GEMINI_3_5_FLASH_MODEL ||
+    model === DEFAULT_GEMINI_3_6_FLASH_MODEL ||
     model === SECONDARY_GEMINI_3_5_FLASH_MODEL ||
     model === 'flash' ||
     model.endsWith('flash')
@@ -277,7 +296,10 @@ function isFlashModel(model: string): boolean {
  * @param modelAlias The alias selected by the classifier ('flash' or 'pro').
  * @param useGemini3_1 Whether to use Gemini 3.1 Pro Preview.
  * @param useCustomToolModel Whether to use the custom tool model.
+ * @param hasAccessToPreview Whether the user has access to preview models.
  * @param config Optional config object for dynamic model configuration.
+ * @param useGemini3_5Flash Whether to use Gemini 3.5 Flash GA.
+ * @param useGemini3_6Flash Whether to use Gemini 3.6 Flash for Flash aliases.
  * @returns The resolved concrete model name.
  */
 export function resolveClassifierModel(
@@ -288,6 +310,7 @@ export function resolveClassifierModel(
   hasAccessToPreview: boolean = true,
   config?: ModelCapabilityContext,
   useGemini3_5Flash: boolean = false,
+  useGemini3_6Flash: boolean = false,
 ): string {
   if (config?.getExperimentalDynamicModelConfiguration?.() === true) {
     return config.modelConfigService.resolveClassifierModelId(
@@ -298,11 +321,15 @@ export function resolveClassifierModel(
         useCustomTools: useCustomToolModel,
         hasAccessToPreview,
         useGemini3_5Flash,
+        useGemini3_6Flash,
       },
     );
   }
 
   if (modelAlias === GEMINI_MODEL_ALIAS_FLASH) {
+    if (useGemini3_6Flash) {
+      return DEFAULT_GEMINI_3_6_FLASH_MODEL;
+    }
     if (
       requestedModel === DEFAULT_GEMINI_MODEL_AUTO ||
       requestedModel === DEFAULT_GEMINI_MODEL
@@ -328,6 +355,7 @@ export function resolveClassifierModel(
       hasAccessToPreview,
       config,
       useGemini3_5Flash,
+      useGemini3_6Flash,
     );
   }
   return resolveModel(
@@ -337,6 +365,7 @@ export function resolveClassifierModel(
     hasAccessToPreview,
     config,
     useGemini3_5Flash,
+    useGemini3_6Flash,
   );
 }
 
@@ -577,4 +606,8 @@ export function isActiveModel(
 
 export const CCPA_AI_MODEL_MAPPINGS: Record<string, string> = {
   [DEFAULT_GEMINI_3_5_FLASH_MODEL]: SECONDARY_GEMINI_3_5_FLASH_MODEL,
+  // Keep the CLI's public model IDs stable while using the compatible
+  // server-side variants exposed by Code Assist.
+  [DEFAULT_GEMINI_3_6_FLASH_MODEL]: SECONDARY_GEMINI_3_5_FLASH_MODEL,
+  [DEFAULT_GEMINI_3_5_FLASH_LITE_MODEL]: 'gemini-3.1-flash-lite',
 };
